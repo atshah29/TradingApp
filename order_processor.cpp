@@ -51,6 +51,7 @@ std::uint64_t OrderProcessor::submit(int userID, std::string symbol, int quantit
         throw std::invalid_argument("Use a valid user, uppercase stock symbol, and positive quantity.");
     }
     std::uint64_t id;
+    bool becameReady = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (stopping_) throw std::runtime_error("Order processing is shutting down.");
@@ -60,13 +61,17 @@ std::uint64_t OrderProcessor::submit(int userID, std::string symbol, int quantit
         result.submitted = std::chrono::steady_clock::now();
         results_.emplace(id, std::move(result));
         try {
-            queue_.push(id);
+            auto account = waiting_.try_emplace(userID);
+            becameReady = account.second;
+            if (becameReady) queue_.push(id);
+            else account.first->second.push(id);
         } catch (...) {
+            if (becameReady) waiting_.erase(userID);
             results_.erase(id);
             throw;
         }
     }
-    available_.notify_one();
+    if (becameReady) available_.notify_one();
     return id;
 }
 
@@ -81,7 +86,7 @@ std::vector<OrderResult> OrderProcessor::ordersFor(int userID) const {
 
 void OrderProcessor::waitIdle() {
     std::unique_lock<std::mutex> lock(mutex_);
-    idle_.wait(lock, [this] { return queue_.empty() && active_ == 0; });
+    idle_.wait(lock, [this] { return waiting_.empty() && active_ == 0; });
 }
 
 void OrderProcessor::shutdown() {
@@ -110,7 +115,9 @@ void OrderProcessor::work(ExecutorFactory factory, std::promise<void> ready) {
         Order order;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            available_.wait(lock, [this] { return stopping_ || !queue_.empty(); });
+            available_.wait(lock, [this] {
+                return !queue_.empty() || (stopping_ && waiting_.empty());
+            });
             if (queue_.empty()) return;
             auto& result = results_.at(queue_.front());
             order = result.order;
@@ -141,6 +148,15 @@ void OrderProcessor::work(ExecutorFactory factory, std::promise<void> ready) {
             result.reason = std::move(reason);
             result.finished = std::chrono::steady_clock::now();
             --active_;
+            auto account = waiting_.find(order.userID);
+            if (account->second.empty()) {
+                waiting_.erase(account);
+            } else {
+                queue_.push(account->second.front());
+                account->second.pop();
+            }
+            if (stopping_ && waiting_.empty()) available_.notify_all();
+            else if (!queue_.empty()) available_.notify_one();
         }
         idle_.notify_all();
     }

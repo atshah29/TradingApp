@@ -1,5 +1,7 @@
 # Order processing benchmark
 
+These measurements predate scheduling orders in FIFO order within each account. They describe the earlier shared-queue implementation; rerun the benchmark before making performance claims about the current scheduler.
+
 Measured on 2026-10-24 using an Apple M4, macOS 15.7.3, AppleClang 15, a Release build, and MySQL 9.3.0 running locally. The test server used its default InnoDB settings and separate localhost ports. No external APIs or sentiment inference ran during measurement.
 
 ## Workload

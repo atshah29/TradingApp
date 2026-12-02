@@ -63,6 +63,8 @@ private:
     std::condition_variable available_;
     std::condition_variable idle_;
     std::queue<std::uint64_t> queue_;
+    // An entry reserves the account while its head order is ready or executing.
+    std::map<int, std::queue<std::uint64_t>> waiting_;
     std::map<std::uint64_t, OrderResult> results_;
     std::vector<std::thread> workers_;
     std::once_flag shutdownOnce_;

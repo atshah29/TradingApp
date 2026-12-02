@@ -111,6 +111,87 @@ void parallelExecution() {
     check(parallel, "Queue lock was held during execution");
 }
 
+void accountOrderingAndDrain() {
+    std::promise<void> release, started, otherAccount;
+    const auto gate = release.get_future().share();
+    auto running = started.get_future();
+    auto independent = otherAccount.get_future();
+    std::vector<std::uint64_t> executionOrder;
+    std::mutex observed;
+    OrderProcessor processor(4, [&] {
+        return [&, gate](const Order& order) {
+            if (order.userID == 2) { otherAccount.set_value(); return; }
+            {
+                std::lock_guard<std::mutex> lock(observed);
+                executionOrder.push_back(order.id);
+            }
+            if (order.quantity == 1) { started.set_value(); gate.wait(); }
+            if (order.quantity == 2) throw OrderRejected("Rejected for test.");
+            if (order.quantity == 3) throw std::runtime_error("Failed for test.");
+            if (order.quantity == 4) throw 42;
+        };
+    });
+    std::vector<std::uint64_t> submitted;
+    submitted.push_back(processor.submit(1, "TEST", 1, OrderSide::Buy));
+    const bool firstStarted = running.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+    for (int quantity = 2; quantity <= 30; ++quantity) {
+        submitted.push_back(processor.submit(1, "TEST", quantity, OrderSide::Buy));
+    }
+    processor.submit(2, "TEST", 1, OrderSide::Buy);
+    const bool otherRan = independent.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+    const auto blocked = processor.ordersFor(1);
+    auto idle = std::async(std::launch::async, [&] { processor.waitIdle(); });
+    const bool idleReturnedEarly = idle.wait_for(std::chrono::milliseconds(50)) == std::future_status::ready;
+    auto closing = std::async(std::launch::async, [&] { processor.shutdown(); });
+    release.set_value();
+    closing.get();
+    idle.get();
+
+    check(firstStarted && otherRan, "Busy account blocked another account");
+    check(!idleReturnedEarly, "waitIdle ignored an active account's backlog");
+    check(blocked.front().status == OrderStatus::Processing, "First order was not processing");
+    for (std::size_t i = 1; i < blocked.size(); ++i) {
+        check(blocked[i].status == OrderStatus::Pending, "Same-account order overtook a blocked predecessor");
+    }
+    check(executionOrder == submitted, "Account execution order changed or shutdown lost orders");
+    const auto completed = processor.ordersFor(1);
+    check(completed[1].status == OrderStatus::Rejected, "Missing business rejection");
+    check(completed[2].status == OrderStatus::Failed && completed[3].status == OrderStatus::Failed,
+          "Missing execution failure");
+    for (std::size_t i = 1; i < completed.size(); ++i) {
+        check(completed[i - 1].finished <= completed[i].started, "Same-account executions overlapped");
+    }
+    check(completed.back().status == OrderStatus::Filled, "Failure stranded the account backlog");
+}
+
+void concurrentAccountSubmissions() {
+    std::vector<std::uint64_t> executionOrder;
+    std::mutex observed;
+    OrderProcessor processor(4, [&] {
+        return [&](const Order& order) {
+            std::lock_guard<std::mutex> lock(observed);
+            executionOrder.push_back(order.id);
+        };
+    });
+    std::vector<std::thread> producers;
+    for (int i = 0; i < 4; ++i) {
+        producers.emplace_back([&] {
+            for (int j = 0; j < 100; ++j) processor.submit(1, "TEST", 1, OrderSide::Buy);
+        });
+    }
+    for (auto& producer : producers) producer.join();
+    processor.waitIdle();
+    processor.submit(1, "TEST", 1, OrderSide::Buy);
+    processor.shutdown();
+    const auto results = processor.ordersFor(1);
+    check(results.size() == 401 && executionOrder.size() == results.size(), "Lost concurrent submissions");
+    for (std::size_t i = 0; i < results.size(); ++i) {
+        check(executionOrder[i] == results[i].order.id, "Concurrent account submissions executed out of order");
+        check(results[i].status == OrderStatus::Filled, "Account was not reusable after becoming idle");
+        if (i > 0) check(results[i - 1].finished <= results[i].started, "Account executions overlapped");
+    }
+}
+
 void shutdownRace() {
     std::atomic<int> executed{0}, accepted{0};
     OrderProcessor processor(4, [&] {
@@ -136,6 +217,8 @@ int main() {
         statusesAndFailures();
         parallelExecution();
         shutdownRace();
+        accountOrderingAndDrain();
+        concurrentAccountSubmissions();
         mustThrow([] { OrderProcessor processor(0, [] { return OrderProcessor::Executor{}; }); });
         mustThrow([] {
             std::atomic<int> count{0};

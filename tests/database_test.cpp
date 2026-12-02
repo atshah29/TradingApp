@@ -35,6 +35,37 @@ void overspending(MysqlFixture& fixture) {
             "Sell accounting mismatch");
 }
 
+void dependentTrades(MysqlFixture& fixture) {
+    const int user = fixture.user(10);
+    std::promise<void> release, started;
+    auto gate = release.get_future().share();
+    auto running = started.get_future();
+    OrderProcessor processor(4, [&, gate] {
+        auto execute = fixture.factory()();
+        return [&, gate, execute](const Order& order) {
+            if (order.id == 1) { started.set_value(); gate.wait(); }
+            execute(order);
+        };
+    });
+    processor.submit(user, "TEST", 1, OrderSide::Buy);
+    const bool firstStarted = running.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+    processor.submit(user, "TEST", 1, OrderSide::Sell);
+    for (int i = 0; i < 20; ++i) {
+        processor.submit(user, "TEST", 1, OrderSide::Buy);
+        processor.submit(user, "TEST", 1, OrderSide::Sell);
+    }
+    release.set_value();
+    processor.shutdown();
+    require(firstStarted, "Buy worker did not start");
+    const auto results = processor.ordersFor(user);
+    require(results.size() == 42, "Dependent trade lost during shutdown");
+    for (const auto& result : results) {
+        require(result.status == OrderStatus::Filled, "Dependent buy/sell executed out of order");
+    }
+    require(fixture.db.getBalance(user) == 10 && fixture.holdings(user) == 0 && fixture.tradeCount(user) == 42,
+            "Dependent trades left incorrect balances or holdings");
+}
+
 void rollbackAndValidation(MysqlFixture& fixture) {
     const int user = fixture.user(100);
     rejects([&] { fixture.db.buyStock(user, "TEST", 0); });
@@ -125,6 +156,7 @@ int main() {
     try {
         MysqlFixture fixture(url);
         overspending(fixture);
+        dependentTrades(fixture);
         rollbackAndValidation(fixture);
         concurrentDeposits(fixture);
         decimalPrices(fixture);

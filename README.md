@@ -18,11 +18,11 @@ A C++17 command-line trading simulator by Aadesh Shah, with MySQL persistence an
 CLI -> queue -> worker's MySQL connection -> transaction -> order status
 ```
 
-Submitting an order puts it in a mutex-protected queue and wakes a worker through a condition variable. Idle workers sleep. A worker removes one order, releases the queue lock, and executes it using its own database connection.
+Submitting an order for an idle account reserves that account, puts the order in a shared ready queue, and wakes a worker through a condition variable. Further orders for that account wait in its own FIFO queue. Idle workers sleep. A worker removes one ready order, releases the queue lock, and executes it using its own database connection. When it records the result, it promotes the account's oldest waiting order into the ready queue or releases the account if no orders remain. These scheduling changes share one mutex.
 
 Each trade starts a MySQL transaction and locks the user's account row with `FOR UPDATE`. The worker checks funds or holdings, updates the balance, and inserts the trade record before committing. Failures roll back the transaction. Deposits and withdrawals take the same account lock, so they cannot overwrite a concurrent trade's balance change. A shared lock holds the selected stock price stable until the trade finishes.
 
-Different accounts can execute concurrently. Orders for one account serialize at its database row. The queue is FIFO, but with multiple workers, execution and completion order are not guaranteed, even for the same account. Wait for a buy to fill before submitting a dependent sell.
+Different accounts can execute concurrently. Within one processor, each account's orders execute in acceptance order (the order submissions acquire the scheduler mutex), with at most one ready or executing order per account. A queued buy therefore finishes before a later sell from that account starts. There is no global execution order across accounts. Rejected and failed orders also release the next order for normal validation; this is sequencing, not a requirement that the previous order succeed. Separate application processes, direct database calls, and deposits/withdrawals still coordinate through database locks but do not participate in this queue's ordering.
 
 Money is stored and calculated in MySQL as `DECIMAL(20,4)`. Connections use `READ COMMITTED` isolation so holdings queries see earlier committed trades after acquiring the account lock, and strict SQL mode rejects numeric overflow.
 
@@ -38,7 +38,7 @@ Order states:
 
 A connection failure during commit can leave the outcome uncertain. Check transaction history before resubmitting a failed order; the app does not automatically retry it. Order status is held in memory for the current process. Successful trade records remain in MySQL.
 
-Shutdown stops accepting orders, drains the queue, and joins the workers. The market-data thread is also joined; exit can wait for its current Python subprocess to finish.
+Shutdown stops accepting orders, drains the ready queue and all account queues, and joins the workers. The market-data thread is also joined; exit can wait for its current Python subprocess to finish.
 
 ## Project layout
 
