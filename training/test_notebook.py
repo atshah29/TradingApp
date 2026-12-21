@@ -9,9 +9,11 @@ import pandas as pd
 NOTEBOOK = Path(__file__).with_name("finetune_finbert.ipynb")
 cells = json.loads(NOTEBOOK.read_text(encoding="utf-8"))["cells"]
 namespace = {}
+exec("".join(next(cell["source"] for cell in cells if cell["id"] == "configuration")), namespace)
 exec("".join(next(cell["source"] for cell in cells if cell["id"] == "data-functions")), namespace)
 load_data = namespace["load_data"]
 split_data = namespace["split_data"]
+DEFAULT_LABEL_MAP = namespace["STOCK_LABEL_MAP"]
 
 
 class DataPreparationTests(unittest.TestCase):
@@ -26,7 +28,7 @@ class DataPreparationTests(unittest.TestCase):
         pd.DataFrame(news, columns=["sentiment", "Text"]).to_csv(
             self.news_path, index=False, header=False, encoding="latin-1"
         )
-        return load_data(self.stock_path, self.news_path, mapping or {0: 0, 1: 1})
+        return load_data(self.stock_path, self.news_path, DEFAULT_LABEL_MAP if mapping is None else mapping)
 
     def test_removes_missing_neutral_and_duplicate_text(self):
         data = self.load(
@@ -43,7 +45,7 @@ class DataPreparationTests(unittest.TestCase):
 
     def test_unknown_labels_fail(self):
         with self.assertRaisesRegex(ValueError, "Unknown stock labels"):
-            self.load([("Loss grows", -1)], [("positive", "Profit rises")])
+            self.load([("Loss grows", 2)], [("positive", "Profit rises")])
         with self.assertRaisesRegex(ValueError, "News labels"):
             self.load([("Loss grows", 0)], [("unknown", "Profit rises")])
 
@@ -53,6 +55,13 @@ class DataPreparationTests(unittest.TestCase):
             [("neutral", "Market opens")], {-1: 0, 1: 1},
         )
         self.assertEqual(data["labels"].tolist(), [0, 1])
+
+    def test_default_mapping_accepts_source_and_normalized_negatives(self):
+        data = self.load(
+            [("Loss grows", -1), ("Sales fall", 0), ("Profit rises", 1)],
+            [("neutral", "Market opens")],
+        )
+        self.assertEqual(data["labels"].tolist(), [0, 0, 1])
 
     def test_requires_both_classes(self):
         with self.assertRaisesRegex(ValueError, "Both negative and positive"):

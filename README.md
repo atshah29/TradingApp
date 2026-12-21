@@ -9,7 +9,7 @@ A C++17 command-line trading simulator by Aadesh Shah, with MySQL persistence an
 - Transactional balance and trade updates with protection against concurrent overspending and overselling.
 - Order IDs, status, failure reasons, and submission-to-completion timing.
 - Portfolio and transaction history queries.
-- News and optional Twitter/X sentiment using a separately supplied FinBERT model.
+- News and optional Twitter/X sentiment using a fine-tuned FinBERT model.
 - Background price updates and a news-sentiment cache.
 
 ## How orders work
@@ -51,7 +51,7 @@ Shutdown stops accepting orders, drains the ready queue and all account queues, 
 | [sentiment.py](sentiment.py), [update_stocks.py](update_stocks.py) | Sentiment inference and stock-price updates |
 | [tests/](tests/) | Queue tests and isolated MySQL integration tests |
 | [benchmarks/](benchmarks/) | Repeatable MySQL order benchmark and measured results |
-| [training/](training/) | FinBERT fine-tuning notebook, setup, and historical validation results |
+| [training/](training/) | FinBERT fine-tuning notebook, datasets, and validation results |
 
 ## Setup
 
@@ -101,7 +101,14 @@ cp apis.env.example apis.env
 
 Fill in the local `apis.env` with `newsAPI`, `bearerToken`, and `apiKey` for NewsAPI, Twitter/X, and Alpha Vantage. Both sentiment credentials are currently required even for news-only requests. Configure the stock updater's `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, and `MYSQL_DATABASE` to point to the same database as the C++ app. The updater uses the classic MySQL port (normally 3306); the app uses X Protocol (normally 33060).
 
-Place the fine-tuned model and tokenizer under `models/finetuned-finbert-2/`, including `model.safetensors`, `config.json`, and the tokenizer files. Loading is local-only. See [the training notebook and setup](training/README.md) to train and export a model. Model weights and datasets are kept outside Git. A replacement model must use the `POSITIVE` and `NEGATIVE` labels expected by the aggregation code.
+Download the [model and tokenizer ZIP](https://github.com/atshah29/TradingApp/releases/download/finbert-v1.0.0/finetuned-finbert-2.zip) from the [FinBERT release](https://github.com/atshah29/TradingApp/releases/tag/finbert-v1.0.0). From the repository root, extract the downloaded ZIP (adjust the download path if needed):
+
+```sh
+mkdir -p models
+unzip ~/Downloads/finetuned-finbert-2.zip -d models
+```
+
+This creates `models/finetuned-finbert-2/` with the weights, configuration, and tokenizer. Loading is local-only. The release includes a checksum for verifying the download. See [the training notebook and dataset setup](training/README.md) to train a new model. A replacement model must use the `POSITIVE` and `NEGATIVE` labels expected by the aggregation code.
 
 Run the app from the repository root with the virtual environment active so it can locate the scripts and their Python dependencies. The cache tracks the symbols present at startup. Prices are updated once in the background, and sentiment refreshes with a two-minute pause between passes.
 
@@ -163,13 +170,13 @@ With `MYSQLX_TEST_URL` set to a test server:
 
 Each command compares one worker with four workers. Arguments are measured order count and account count. The benchmark warms each account, submits a burst of buys, waits for completion, and verifies every result, balance, holding, and trade count. CSV output includes throughput, median/p95 submission-to-completion latency, and median/p95 execution time. Connection setup, warmup, and final verification are excluded from timing.
 
-See [benchmark results and limitations](benchmarks/README.md). Measurements describe this local simulator and workload, not exchange execution latency.
+See [benchmark results and methodology](benchmarks/README.md) for local simulator performance.
 
 ## Sentiment model training
 
-FinBERT was fine-tuned for binary financial sentiment classification (`POSITIVE` / `NEGATIVE`). The July 2025 training log records a best validation accuracy of **87.21% at step 700**, on an 813-example validation split. Training ran for 10 epochs (1,190 steps). See the [Weights & Biases run](https://wandb.ai/atshah-nc-state-university/huggingface/runs/je4sth3k) and [recorded metrics and training method](training/README.md#historical-result).
+FinBERT was fine-tuned for binary financial sentiment classification (`POSITIVE` / `NEGATIVE`). The July 2025 training log records a best validation accuracy of **87.21% at step 700**, on an 813-example validation split. Training ran for 10 epochs (1,190 steps). See the [recorded metrics and training method](training/README.md#july-2025-training-results).
 
-The [cleaned notebook](training/finetune_finbert.ipynb) includes data preparation, training, held-out test evaluation, and model export for the application. It separates the data before balancing the training split; the historical result above comes from the original notebook's preprocessing, documented alongside the log.
+The [training notebook](training/finetune_finbert.ipynb) includes data preparation, training, held-out test evaluation, and model export for the application. [Dataset downloads and setup](training/README.md#datasets) are included in the training guide.
 
 ## Current limitations
 

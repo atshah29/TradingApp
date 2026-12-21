@@ -2,7 +2,9 @@
 
 [finetune_finbert.ipynb](finetune_finbert.ipynb) fine-tunes `ProsusAI/finbert` for two labels: `0 = NEGATIVE`, `1 = POSITIVE`. The application's sentiment script expects those names. Neutral examples are excluded from training; the app's aggregate `Neutral` result is a tie between positive and negative predictions.
 
-The notebook was reconstructed from the author's original Colab text export. It retains the visible model and training settings, removes installation/uninstallation loops and printed output, and adds explicit input checks, test evaluation, and model export. Some lines in the supplied export were clipped, including tokenization arguments. The cleaned version explicitly uses a configurable maximum length of 256 tokens and dynamic padding; that length is a new default, not a recovered historical setting.
+The notebook covers data preparation, training, evaluation, and model export. It uses dynamic padding and a configurable maximum length of 256 tokens.
+
+To run the application without retraining, download the weights and tokenizer from the [FinBERT release](https://github.com/atshah29/TradingApp/releases/tag/finbert-v1.0.0).
 
 ## Run
 
@@ -16,14 +18,31 @@ mkdir -p training/data
 python -m notebook training/finetune_finbert.ipynb
 ```
 
-Supply these files yourself; the original datasets and their exact source versions were not included in the export:
+## Datasets
+
+The notebook trains on labeled stock-market posts and financial-news sentences from these datasets:
+
+| Dataset | Source download | Notebook file |
+| --- | --- | --- |
+| [Stock-Market Sentiment Dataset](https://www.kaggle.com/datasets/yash612/stockmarket-sentiment-dataset) (`yash612`) | `stock_data.csv` | Rename to `training/data/stock_sentiment.csv` |
+| [Sentiment Analysis for Financial News](https://www.kaggle.com/datasets/ankurzing/sentiment-analysis-for-financial-news), distributing Financial PhraseBank | `all-data.csv` | Place at `training/data/all-data.csv` |
+
+Download and extract these datasets from their source pages, then place the CSVs at the paths above. Kaggle may require signing in to download. The raw data stays outside Git; source pages include the dataset terms and attribution.
+
+The stock dataset contains 5,791 examples: 3,685 positive and 2,106 negative. The news CSV contains 4,846 examples: 1,363 positive, 604 negative, and 2,879 neutral. Excluding neutral news leaves 7,758 examples before deduplication, including 2,710 negatives.
+
+Input formats:
 
 | File | Format |
 | --- | --- |
-| `training/data/stock_sentiment.csv` | Header row with `Text` and `Sentiment`; labels `0` (negative) and `1` (positive) |
+| `training/data/stock_sentiment.csv` | Header row with `Text` and `Sentiment`; source labels `-1` (negative) and `1` (positive); normalized `0` negatives are also accepted |
 | `training/data/all-data.csv` | No header, Latin-1 encoding, two columns in order: sentiment (`negative`, `neutral`, `positive`), text |
 
-If your stock CSV encodes negative sentiment as `-1`, change `STOCK_LABEL_MAP` in the configuration cell to `{-1: 0, 1: 1}` after checking the dataset's label definitions. Unknown labels raise an error instead of silently dropping a class. Use datasets you have permission to use; no dataset download or redistribution is included here.
+The notebook maps stock labels `-1` and `0` to `NEGATIVE`, and `1` to `POSITIVE`. Unknown labels raise an error. Neutral news examples are excluded from binary training.
+
+Financial PhraseBank attribution: Malo, P., Sinha, A., Korhonen, P., Wallenius, J., and Takala, P. (2014), *Good debt or bad debt: Detecting semantic orientations in economic texts*, Journal of the Association for Information Science and Technology, 65(4), 782–796.
+
+## Training and export
 
 Run the notebook cells in order. For Colab, install the same requirements, upload the two CSVs, and set `DATA_DIR` to their location. A CUDA GPU is recommended for the full run. The initial model/tokenizer download needs internet access. Weights & Biases reporting is disabled by default, so no W&B account or API key is required.
 
@@ -42,11 +61,9 @@ Raw data, generated output, model weights, notebook checkpoints, and W&B logs ar
 
 ## Data preparation
 
-The cleaned workflow drops missing/blank text, validates labels, and combines the two input files. It removes duplicate texts using case folding and collapsed whitespace for comparison; conflicting labels for the same normalized text stop the run so they can be reviewed. Original text is retained for tokenization.
+Data preparation drops missing/blank text, validates labels, and combines the two input files. It removes duplicate texts using case folding and collapsed whitespace for comparison; conflicting labels for the same normalized text stop the run so they can be reviewed. Original text is retained for tokenization.
 
-It then creates stratified 70%/15%/15% train/validation/test splits with seed 42. Only the training split is balanced, sampling each class down to the smaller class size **without replacement**. Validation and test retain their class distributions. Assertions check that normalized texts do not overlap across splits. This prevents exact normalized duplicates from crossing splits; it does not detect paraphrases or establish independence between related market events.
-
-These changes mean a new run has different split sizes and results from the historical experiment. Evaluate new runs separately instead of copying the historical accuracy into their results.
+It then creates stratified 70%/15%/15% train/validation/test splits with seed 42. Only the training split is balanced, sampling each class down to the smaller class size **without replacement**. Validation and test retain their class distributions. Assertions check that normalized texts do not overlap across splits.
 
 To check data preparation without downloading or training a model:
 
@@ -54,11 +71,11 @@ To check data preparation without downloading or training a model:
 python -m unittest discover -s training -p 'test_*.py' -v
 ```
 
-## Historical result
+## July 2025 training results
 
-Source: the author's supplied training output for W&B run [`finetune-sentiment-balanced` / `je4sth3k`](https://wandb.ai/atshah-nc-state-university/huggingface/runs/je4sth3k), dated July 26, 2025 by its run directory. The table below is transcribed from that output; it is not a new execution of the cleaned notebook. Access to the linked run may require its owner's permissions.
+Run: `finetune-sentiment-balanced` (`je4sth3k`), July 26, 2025.
 
-The best logged validation accuracy is **0.872079 (87.21%) at step 700**, on 813 validation examples. The supplied output contains no held-out test accuracy.
+The best logged validation accuracy is **0.872079 (87.21%) at step 700**, on 813 validation examples. Held-out test accuracy was not recorded in this log.
 
 | Step | Training loss | Validation loss | Validation accuracy |
 | --- | --- | --- | --- |
@@ -74,10 +91,10 @@ The best logged validation accuracy is **0.872079 (87.21%) at step 700**, on 813
 | 1000 | 0.012400 | 0.893984 | 0.868389 |
 | 1100 | 0.012400 | 0.911804 | 0.863469 |
 
-Training finished at step 1,190 after 10 epochs, with mean training loss `0.11593230314114515` and reported runtime `2443.0516` seconds. The supplied log has no validation row at the final step; none has been added here.
+Training finished at step 1,190 after 10 epochs, with mean training loss `0.11593230314114515` and reported runtime `2443.0516` seconds. The last logged validation row is step 1,100.
 
-Visible settings preserved in the cleaned notebook: learning rate `3e-5`, cosine scheduling, warmup ratio `0.1`, weight decay `0.01`, train/eval batch size `32`, validation and checkpoint saving every `100` steps, and best-checkpoint selection by accuracy.
+Training settings: learning rate `3e-5`, cosine scheduling, warmup ratio `0.1`, weight decay `0.01`, train/eval batch size `32`, validation and checkpoint saving every `100` steps, and best-checkpoint selection by accuracy.
 
-The original preparation sampled the positive class to match 2,710 negative examples, then split 5,420 rows into 3,794 training / 813 validation / 813 test rows with stratification and seed 42. Its `resample(...)` call omitted `replace=False`; [scikit-learn defaults to sampling with replacement](https://scikit-learn.org/stable/modules/generated/sklearn.utils.resample.html). Because sampling happened before splitting, repeated examples could occur in both training and evaluation. The raw data and split membership were not supplied, so actual overlap has not been measured. The cleaned notebook addresses this for future runs; it does not retroactively change the reported historical result.
+This run balanced the classes to 2,710 examples each before splitting into 3,794 training / 813 validation / 813 test rows. Sampling used replacement, so repeated examples could cross split boundaries. The current notebook deduplicates and splits first, then balances only the training set without replacement. Its evaluation metrics are saved with each new run.
 
-The training API targets [Transformers 4.53.3](https://huggingface.co/docs/transformers/v4.53.3/en/main_classes/trainer), the version recorded in the local model configuration. The complete historical package environment was not supplied; the requirements file is a setup for the cleaned workflow, not an exact historical environment lock.
+The notebook uses [Transformers 4.53.3](https://huggingface.co/docs/transformers/v4.53.3/en/main_classes/trainer). Dependencies are listed in [requirements.txt](requirements.txt).

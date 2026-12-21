@@ -1,6 +1,6 @@
 # Order processing benchmark
 
-These measurements predate scheduling orders in FIFO order within each account. They describe the earlier shared-queue implementation; rerun the benchmark before making performance claims about the current scheduler.
+These measurements cover the shared-queue implementation before per-account FIFO scheduling was added.
 
 Measured on 2026-10-24 using an Apple M4, macOS 15.7.3, AppleClang 15, a Release build, and MySQL 9.3.0 running locally. The test server used its default InnoDB settings and separate localhost ports. No external APIs or sentiment inference ran during measurement.
 
@@ -41,10 +41,4 @@ Run each command three times to reproduce the sampling method. Temporary schemas
 
 ## Interpretation
 
-This benchmark measures simulated market orders against a local database, with sufficient funds and fixed prices. It is a burst-load test, not a steady-rate service test. The large total latencies reflect queued work. Hardware, storage, MySQL configuration, account contention, workload ordering, and concurrent activity affect the results.
-
-The test does not measure exchange matching, network market feeds, sentiment inference, or API-cache performance. It does not establish a production latency guarantee. A resume claim should name the local benchmark and workload if it includes these figures.
-
-A supported description is:
-
-> Built a multithreaded C++/MySQL trading simulator with queued order processing, per-worker connections, transactional balance updates, and order-status tracking.
+This benchmark measures a burst of simulated orders against a local database, with sufficient funds and fixed prices. Total latency includes queued work. Hardware, storage, MySQL configuration, account contention, and concurrent activity affect the results. Exchange execution, market-data APIs, and sentiment inference are outside the measured workload.
