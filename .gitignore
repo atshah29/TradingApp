@@ -33,6 +33,12 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+.ipynb_checkpoints/
+
+# Training data, checkpoints, and experiment logs
+/training/data/
+/training/outputs/
+wandb/
 
 # Local model assets (provided separately)
 /models/

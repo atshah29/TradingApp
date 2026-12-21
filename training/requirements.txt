@@ -1,0 +1,8 @@
+torch>=2.6,<3
+transformers==4.53.3
+datasets>=3,<4
+accelerate>=1,<2
+numpy>=1.26,<3
+pandas>=2.2,<3
+scikit-learn>=1.5,<2
+notebook>=7,<8
