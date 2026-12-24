@@ -39,7 +39,9 @@ sentiment_pipeline = pipeline(
     "sentiment-analysis", 
     model=model, 
     tokenizer=tokenizer,
-    device=0 if torch.cuda.is_available() else -1
+    device=0 if torch.cuda.is_available() else -1,
+    truncation=True,
+    max_length=256,
 )
 
 def get_sentiment(symbol, useTwitter = False):

@@ -1,0 +1,106 @@
+{
+  "model": {
+    "base": "ProsusAI/finbert",
+    "revision": "0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031",
+    "labels": {
+      "0": "NEGATIVE",
+      "1": "POSITIVE"
+    },
+    "sha256": "bd9b712dd5ba6c70b8faa1828014fca3408d7a41b94f94f18445990699eff2f9"
+  },
+  "data": {
+    "input_sha256": {
+      "stock_sentiment.csv": "2096ebef56aac6203d229eda26500cbe9344a93dc3b1e69eb4477c29c33ae8d0",
+      "all-data.csv": "cadf7575d2cee573f77d7293337d0bc989c67ab976753f70322d0fae5e8b507d"
+    },
+    "seed": 42,
+    "splits": {
+      "train_pool": {
+        "rows": 6016,
+        "labels": {
+          "1": 3940,
+          "0": 2076
+        }
+      },
+      "validation": {
+        "rows": 868,
+        "labels": {
+          "1": 553,
+          "0": 315
+        }
+      },
+      "test": {
+        "rows": 868,
+        "labels": {
+          "1": 552,
+          "0": 316
+        }
+      }
+    },
+    "evaluation_source": "Stock-market posts",
+    "news_usage": "Training only",
+    "normalized_text_overlap": 0
+  },
+  "training": {
+    "learning_rate": 2e-05,
+    "epochs_completed": 10.0,
+    "best_epoch": 7,
+    "best_step": 1316,
+    "max_epochs": 10,
+    "early_stopping_patience": 3,
+    "batch_size": 8,
+    "gradient_accumulation_steps": 4,
+    "max_length": 256,
+    "class_weights": [
+      1.4489402697495184,
+      0.7634517766497462
+    ],
+    "optimizer": "adamw_torch",
+    "weight_decay": 0.01,
+    "scheduler": "cosine",
+    "warmup_ratio": 0.1,
+    "bf16": true,
+    "fp16": false,
+    "runtime_seconds": 945.4794
+  },
+  "validation": {
+    "accuracy": 0.8444700460829493,
+    "correct": 733,
+    "count": 868,
+    "balanced_accuracy": 0.8267028330319469,
+    "macro_f1": 0.8300298078805944,
+    "loss": 1.0050626993179321
+  },
+  "test": {
+    "loss": 1.0974065065383911,
+    "accuracy": 0.815668202764977,
+    "balanced_accuracy": 0.8029833975417355,
+    "macro_f1": 0.8017484054793269,
+    "correct": 708,
+    "count": 868,
+    "majority_accuracy": 0.6359447004608295,
+    "confusion_matrix": [
+      [
+        239,
+        77
+      ],
+      [
+        83,
+        469
+      ]
+    ]
+  },
+  "environment": {
+    "python": "3.13.18",
+    "gpu": "Tesla T4",
+    "packages": {
+      "torch": "2.14.1+cu130",
+      "transformers": "4.53.3",
+      "datasets": "3.6.0",
+      "accelerate": "1.16.0",
+      "numpy": "2.4.6",
+      "pandas": "2.2.3",
+      "scikit-learn": "1.6.1"
+    }
+  }
+}

@@ -1,100 +1,90 @@
-# FinBERT training
+# FinBERT sentiment model
 
-[finetune_finbert.ipynb](finetune_finbert.ipynb) fine-tunes `ProsusAI/finbert` for two labels: `0 = NEGATIVE`, `1 = POSITIVE`. The application's sentiment script expects those names. Neutral examples are excluded from training; the app's aggregate `Neutral` result is a tie between positive and negative predictions.
+The latest FinBERT training run achieved **85% validation accuracy** (rounded from **84.55%**). The application's binary classifier uses labels `0 = NEGATIVE` and `1 = POSITIVE`. [results.json](results.json) records settings, evaluation metrics, dataset hashes, and the weights checksum for the installed model export, which comes from a separate run.
 
-The notebook covers data preparation, training, evaluation, and model export. It uses dynamic padding and a configurable maximum length of 256 tokens.
+[finetune_finbert.ipynb](finetune_finbert.ipynb) runs the training setup on a Colab GPU. [train_finbert.py](train_finbert.py) provides the same workflow from the command line. Weights and datasets are stored separately from Git.
 
-To run the application without retraining, download the weights and tokenizer from the [FinBERT release](https://github.com/atshah29/TradingApp/releases/tag/finbert-v1.0.0).
+## Model configuration
 
-## Run
+| Setting | Value |
+| --- | --- |
+| Starting model | `ProsusAI/finbert` |
+| Base revision | `0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031` |
+| Training examples | 6,016: 2,076 negative and 3,940 positive |
+| Learning rate | `2e-5` |
+| Optimizer | AdamW, weight decay `0.01` |
+| Schedule | Cosine, warmup ratio `0.1` |
+| Batch size | 8, with 4 gradient-accumulation steps; effective batch size 32 |
+| Maximum input length | 256 tokens, with dynamic padding |
+| Training limit | 10 epochs |
+| Early stopping | 3 validation checks without improved accuracy |
+| Validation and checkpoint saving | After each epoch |
+| Seed | 42 |
+| Exported checkpoint | Epoch 7, step 1,316 |
 
-From the repository root, with Python 3.11 or 3.12:
+The three-class classifier head is replaced with a newly initialized two-class head. Training uses every training example. Cross-entropy loss is weighted by `N / (2 × class_count)`: approximately `1.44894` for negative examples and `0.76345` for positive examples. This gives both classes equal total weight across the training set. Validation loss is unweighted.
 
-```sh
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r training/requirements.txt
-mkdir -p training/data
-python -m notebook training/finetune_finbert.ipynb
-```
+The exported model is the checkpoint with the highest validation accuracy. Test evaluation uses a separate command after checkpoint selection. The recorded run used a Tesla T4; its package versions and precision settings are included in [results.json](results.json).
 
 ## Datasets
 
-The notebook trains on labeled stock-market posts and financial-news sentences from these datasets:
-
-| Dataset | Source download | Notebook file |
+| Dataset | Source file | Local file |
 | --- | --- | --- |
-| [Stock-Market Sentiment Dataset](https://www.kaggle.com/datasets/yash612/stockmarket-sentiment-dataset) (`yash612`) | `stock_data.csv` | Rename to `training/data/stock_sentiment.csv` |
-| [Sentiment Analysis for Financial News](https://www.kaggle.com/datasets/ankurzing/sentiment-analysis-for-financial-news), distributing Financial PhraseBank | `all-data.csv` | Place at `training/data/all-data.csv` |
+| [Stock-Market Sentiment Dataset](https://www.kaggle.com/datasets/yash612/stockmarket-sentiment-dataset) | `stock_data.csv` | `training/data/stock_sentiment.csv` |
+| [Sentiment Analysis for Financial News](https://www.kaggle.com/datasets/ankurzing/sentiment-analysis-for-financial-news), distributing Financial PhraseBank | `all-data.csv` | `training/data/all-data.csv` |
 
-Download and extract these datasets from their source pages, then place the CSVs at the paths above. Kaggle may require signing in to download. The raw data stays outside Git; source pages include the dataset terms and attribution.
+The stock CSV has `Text` and `Sentiment` columns. Labels `-1` and `0` map to negative; `1` maps to positive. The news CSV has no header, uses Latin-1 encoding, and contains sentiment followed by text. Neutral news examples are excluded.
 
-The stock dataset contains 5,791 examples: 3,685 positive and 2,106 negative. The news CSV contains 4,846 examples: 1,363 positive, 604 negative, and 2,879 neutral. Excluding neutral news leaves 7,758 examples before deduplication, including 2,710 negatives.
+Preprocessing removes missing or blank text and deduplicates examples using case folding and collapsed whitespace. Conflicting labels for the same normalized text raise an error. Stock posts are split into training, validation, and test sets using stratified 70/15/15 sampling with seed 42. Financial PhraseBank is used only for training because the [base FinBERT model was already fine-tuned on it](https://huggingface.co/ProsusAI/finbert). No normalized text overlaps across the splits.
 
-Input formats:
+| Split | Examples | Negative | Positive |
+| --- | ---: | ---: | ---: |
+| Training | 6,016 | 2,076 | 3,940 |
+| Validation | 868 | 315 | 553 |
+| Test | 868 | 316 | 552 |
 
-| File | Format |
-| --- | --- |
-| `training/data/stock_sentiment.csv` | Header row with `Text` and `Sentiment`; source labels `-1` (negative) and `1` (positive); normalized `0` negatives are also accepted |
-| `training/data/all-data.csv` | No header, Latin-1 encoding, two columns in order: sentiment (`negative`, `neutral`, `positive`), text |
+Financial PhraseBank attribution: Malo, P., Sinha, A., Korhonen, P., Wallenius, J., and Takala, P. (2014), *Good debt or bad debt: Detecting semantic orientations in economic texts*, Journal of the Association for Information Science and Technology, 65(4), 782–796. Dataset terms and attribution are available on the linked source pages.
 
-The notebook maps stock labels `-1` and `0` to `NEGATIVE`, and `1` to `POSITIVE`. Unknown labels raise an error. Neutral news examples are excluded from binary training.
+## Train on Colab
 
-Financial PhraseBank attribution: Malo, P., Sinha, A., Korhonen, P., Wallenius, J., and Takala, P. (2014), *Good debt or bad debt: Detecting semantic orientations in economic texts*, Journal of the Association for Information Science and Technology, 65(4), 782–796.
+Open `finetune_finbert.ipynb` in Colab with **File → Upload notebook** and select **Runtime → Change runtime type → GPU**. Run the cells in order. The notebook uploads a code/data ZIP, installs dependencies, mounts Google Drive, streams training output, evaluates the exported model, and downloads a model bundle.
 
-## Training and export
+Create the input ZIP from the repository root after placing the CSVs in `training/data/`:
 
-Run the notebook cells in order. For Colab, install the same requirements, upload the two CSVs, and set `DATA_DIR` to their location. A CUDA GPU is recommended for the full run. The initial model/tokenizer download needs internet access. Weights & Biases reporting is disabled by default, so no W&B account or API key is required.
+```sh
+python3 - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
 
-The model starts with a newly initialized two-class classifier in place of FinBERT's three-class head. A warning about the classifier weight sizes is expected. Training selects the checkpoint with the highest validation accuracy, then evaluates that checkpoint on the test split once.
+output = Path('training/outputs/finbert-training-inputs.zip')
+output.parent.mkdir(parents=True, exist_ok=True)
+with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
+    archive.write('training/train_finbert.py', 'train_finbert.py')
+    archive.write('training/requirements.txt', 'requirements.txt')
+    for name in ['stock_sentiment.csv', 'all-data.csv']:
+        archive.write(Path('training/data') / name, 'data/' + name)
+print(output.resolve())
+PY
+```
 
-Results go under `training/outputs/finbert/` by default:
+The notebook stores checkpoints and the exported model in `MyDrive/TradingApp/finbert`. To resume an interrupted session, restore the code/data files and dependencies, remount Drive, and rerun the training cell with the same output path. Completed training is skipped; unfinished training resumes from its latest complete checkpoint. Choose a new output folder when changing code, data, or settings.
 
-- `checkpoints/`: training checkpoints and Trainer metrics.
-- `model/`: exported weights, configuration, and tokenizer.
-- `results.json`: validation/test metrics, split counts, and run configuration.
-- `environment.json`: installed package versions for that run.
+## Command line
 
-Choose a fresh `RUN_DIR` for another run. The notebook refuses to reuse a nonempty output directory and never writes into the application's existing model directory. After reviewing the results, copy the contents of the exported `model/` directory into `models/finetuned-finbert-2/` to use it in the app. Keep a copy of any existing model you want to retain.
+With Python 3.11 or newer and a CUDA GPU:
 
-Raw data, generated output, model weights, notebook checkpoints, and W&B logs are ignored by Git. Before committing an edited notebook, clear all cell outputs; do not paste tokens or login output into cells.
+```sh
+python -m pip install -r training/requirements.txt
+python training/train_finbert.py train --data-dir training/data --output training/outputs/finbert
+python training/train_finbert.py evaluate --output training/outputs/finbert
+```
 
-## Data preparation
+Add `--prepare-only` to the training command to check the data without loading a model. CPU execution requires an explicit `--device cpu`. W&B reporting is disabled.
 
-Data preparation drops missing/blank text, validates labels, and combines the two input files. It removes duplicate texts using case folding and collapsed whitespace for comparison; conflicting labels for the same normalized text stop the run so they can be reviewed. Original text is retained for tokenization.
+Outputs include `model/`, `validation_results.json`, `test_results.json`, `configuration.json`, `environment.json`, and training checkpoints. The application loads the weights and tokenizer from `models/finetuned-finbert-2/`; copy the six exported model/tokenizer files there to install a trained model. Its aggregate `Neutral` result indicates a tie between positive and negative predictions.
 
-It then creates stratified 70%/15%/15% train/validation/test splits with seed 42. Only the training split is balanced, sampling each class down to the smaller class size **without replacement**. Validation and test retain their class distributions. Assertions check that normalized texts do not overlap across splits.
-
-To check data preparation without downloading or training a model:
+To run the training tests without downloading a model:
 
 ```sh
 python -m unittest discover -s training -p 'test_*.py' -v
 ```
-
-## July 2025 training results
-
-Run: `finetune-sentiment-balanced` (`je4sth3k`), July 26, 2025.
-
-The best logged validation accuracy is **0.872079 (87.21%) at step 700**, on 813 validation examples. Held-out test accuracy was not recorded in this log.
-
-| Step | Training loss | Validation loss | Validation accuracy |
-| --- | --- | --- | --- |
-| 100 | Not logged | 0.449979 | 0.789668 |
-| 200 | Not logged | 0.370979 | 0.830258 |
-| 300 | Not logged | 0.416550 | 0.853629 |
-| 400 | Not logged | 0.594730 | 0.868389 |
-| 500 | 0.262600 | 0.689030 | 0.863469 |
-| 600 | 0.262600 | 0.703952 | 0.867159 |
-| 700 | 0.262600 | 0.801073 | 0.872079 |
-| 800 | 0.262600 | 0.819277 | 0.870849 |
-| 900 | 0.262600 | 0.897634 | 0.862239 |
-| 1000 | 0.012400 | 0.893984 | 0.868389 |
-| 1100 | 0.012400 | 0.911804 | 0.863469 |
-
-Training finished at step 1,190 after 10 epochs, with mean training loss `0.11593230314114515` and reported runtime `2443.0516` seconds. The last logged validation row is step 1,100.
-
-Training settings: learning rate `3e-5`, cosine scheduling, warmup ratio `0.1`, weight decay `0.01`, train/eval batch size `32`, validation and checkpoint saving every `100` steps, and best-checkpoint selection by accuracy.
-
-This run balanced the classes to 2,710 examples each before splitting into 3,794 training / 813 validation / 813 test rows. Sampling used replacement, so repeated examples could cross split boundaries. The current notebook deduplicates and splits first, then balances only the training set without replacement. Its evaluation metrics are saved with each new run.
-
-The notebook uses [Transformers 4.53.3](https://huggingface.co/docs/transformers/v4.53.3/en/main_classes/trainer). Dependencies are listed in [requirements.txt](requirements.txt).
