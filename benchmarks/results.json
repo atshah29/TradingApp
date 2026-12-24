@@ -1,0 +1,112 @@
+{
+  "date": "2026-12-24",
+  "base_commit": "dbf18d2b8b5bc8f782b7b3ed74c8328eb40609b8",
+  "source_sha256": {
+    "order_processor.cpp": "4a756c30aad01dc26bf62861da5e2e415c46576821f99e72ef106dcc42273146",
+    "order_processor.h": "a996a67fc1915a60f95073279e1adf779648204ff1fa23e5a2f6ff56c2a68f13",
+    "database.cpp": "8cf18a0d49bab5df6a00819bcd6bfecb17332c74deee8a6a2d2460e194a5c391",
+    "database.h": "afc04b6c56300865556abbbc9d57d157b73123bb9421d6344b4735bc3509247c",
+    "benchmarks/order_benchmark.cpp": "3fc9fb120127a3ae84753a5297680ea9ae5a91b62c69db95544c03680bb3fb97",
+    "tests/mysql_fixture.h": "a56411fdd616e73a59918a73f53e503b1010887399f9a6bc8b029ba6d4502c4c",
+    "sql/schema.sql": "e0037e9cad573f0f61593b8a1b88e6a66429465f8065f150819aa60d28183756",
+    "CMakeLists.txt": "a1df54e91b9220f56e0156720d9066192a0b4ea21cfbc2b7f07beada1bb0721c"
+  },
+  "environment": {
+    "cpu": "Apple M4",
+    "os": "macOS 15.7.3",
+    "compiler": "AppleClang 15.0.0",
+    "build_type": "Release",
+    "mysql": "9.3.0",
+    "innodb_flush_log_at_trx_commit": 1,
+    "sync_binlog": 1,
+    "innodb_buffer_pool_bytes": 134217728
+  },
+  "workload": {
+    "orders_per_observation": 2000,
+    "accounts": [
+      100,
+      1
+    ],
+    "workers": [
+      1,
+      4
+    ],
+    "repeats": 6,
+    "worker_order": "Odd repeats: 1 then 4; even repeats: 4 then 1",
+    "account_workload_order": "Odd repeats: 100 then 1; even repeats: 1 then 100",
+    "warmup": "One buy per account before measurement",
+    "database_cache": "Server stays running between invocations",
+    "price": 10,
+    "quantity": 1
+  },
+  "verification": {
+    "all_observations_passed": true,
+    "checks": [
+      "Filled status",
+      "Balance",
+      "Holdings",
+      "Transaction count",
+      "Per-account FIFO and non-overlap"
+    ]
+  },
+  "summaries": [
+    {
+      "accounts": 100,
+      "workers": 1,
+      "runs": 6,
+      "median": {
+        "orders_per_second": 1144.9105,
+        "p50_total_ms": 866.4359999999999,
+        "p95_total_ms": 1659.0155,
+        "p50_execution_ms": 0.8505,
+        "p95_execution_ms": 0.9809999999999999
+      },
+      "min_orders_per_second": 973.843,
+      "max_orders_per_second": 1188.65
+    },
+    {
+      "accounts": 100,
+      "workers": 4,
+      "runs": 6,
+      "median": {
+        "orders_per_second": 4286.168,
+        "p50_total_ms": 231.9345,
+        "p95_total_ms": 443.142,
+        "p50_execution_ms": 0.91,
+        "p95_execution_ms": 1.0550000000000002
+      },
+      "min_orders_per_second": 4208.758,
+      "max_orders_per_second": 4344.524
+    },
+    {
+      "accounts": 1,
+      "workers": 1,
+      "runs": 6,
+      "median": {
+        "orders_per_second": 1174.65,
+        "p50_total_ms": 845.0195,
+        "p95_total_ms": 1617.711,
+        "p50_execution_ms": 0.832,
+        "p95_execution_ms": 0.9255
+      },
+      "min_orders_per_second": 976.327,
+      "max_orders_per_second": 1188.854
+    },
+    {
+      "accounts": 1,
+      "workers": 4,
+      "runs": 6,
+      "median": {
+        "orders_per_second": 1178.499,
+        "p50_total_ms": 848.4939999999999,
+        "p95_total_ms": 1612.94,
+        "p50_execution_ms": 0.83,
+        "p95_execution_ms": 0.929
+      },
+      "min_orders_per_second": 1166.202,
+      "max_orders_per_second": 1191.083
+    }
+  ],
+  "throughput_ratio_100_accounts": 3.743670793481237,
+  "p95_total_latency_reduction_percent_100_accounts": 73.28885715654856
+}

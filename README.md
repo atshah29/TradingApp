@@ -173,6 +173,8 @@ Each command compares one worker with four workers. Arguments are measured order
 
 See [benchmark results and methodology](benchmarks/README.md) for local simulator performance.
 
+With per-account FIFO scheduling, four workers achieved **3.74× order throughput** over one worker across 100 accounts (1,145 → 4,286 orders/sec), measured as median throughput over six runs per worker count against local MySQL. Orders within each account retained submission order.
+
 To measure news-sentiment cache lookup latency with four concurrent readers:
 
 ```sh

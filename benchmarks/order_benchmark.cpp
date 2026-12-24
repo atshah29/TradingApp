@@ -30,8 +30,11 @@ void benchmark(MysqlFixture& fixture, int workers, int count, int accounts) {
                 "Benchmark holdings/trade count mismatch");
         require(fixture.db.getBalance(users[i]) == (count + 1 - expected) * 10.0,
                 "Benchmark balance mismatch");
+        std::chrono::steady_clock::time_point previousFinished{};
         for (const auto& result : processor.ordersFor(users[i])) {
             require(result.status == OrderStatus::Filled, "Benchmark order did not fill");
+            require(previousFinished <= result.started, "Account orders overlapped or executed out of order");
+            previousFinished = result.finished;
             if (result.order.id <= static_cast<std::uint64_t>(accounts)) continue;
             latency.push_back(std::chrono::duration<double, std::milli>(result.finished - result.submitted).count());
             service.push_back(std::chrono::duration<double, std::milli>(result.finished - result.started).count());
@@ -51,11 +54,13 @@ int main(int argc, char** argv) {
     try {
         const int count = argc > 1 ? std::stoi(argv[1]) : 2000;
         const int accounts = argc > 2 ? std::stoi(argv[2]) : 100;
+        const int firstWorkers = argc > 3 ? std::stoi(argv[3]) : 1;
         require(count > 0 && count <= 1000000 && accounts > 0 && accounts <= 1000, "Invalid benchmark size");
+        require(firstWorkers == 1 || firstWorkers == 4, "First worker count must be 1 or 4");
         MysqlFixture fixture(url);
         std::cout << "workers,orders,accounts,orders_per_second,p50_total_ms,p95_total_ms,p50_execution_ms,p95_execution_ms\n";
-        benchmark(fixture, 1, count, accounts);
-        benchmark(fixture, 4, count, accounts);
+        benchmark(fixture, firstWorkers, count, accounts);
+        benchmark(fixture, firstWorkers == 1 ? 4 : 1, count, accounts);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
