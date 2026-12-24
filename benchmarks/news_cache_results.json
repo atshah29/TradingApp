@@ -1,0 +1,55 @@
+{
+  "mode": "fixture",
+  "symbol": "AAPL",
+  "threads": 4,
+  "requests_per_path_per_round": 16,
+  "rounds": 3,
+  "warm_cache_hit_rate": 1.0,
+  "background_refresh": false,
+  "fixture_headlines": [
+    "The company increased revenue and exceeded its earnings forecast.",
+    "Strong demand helped the company achieve record profits.",
+    "The business raised its annual profit outlook after strong sales.",
+    "The company announced a dividend increase following earnings growth.",
+    "The company reported a significant loss and falling revenue.",
+    "Weak demand forced the company to lower its earnings forecast.",
+    "The business warned of declining sales and rising debt.",
+    "The company suspended its dividend after a sharp drop in profits."
+  ],
+  "network_latency_included": false,
+  "timing": "Lookup call through returned sentiment; process startup, model loading and inference included on uncached path.",
+  "summaries": {
+    "uncached": {
+      "lookups": 48,
+      "provider_calls": 48,
+      "mean_ms": 3809.548557271,
+      "median_round_median_ms": 3724.2348125,
+      "median_round_p95_ms": 4066.879209
+    },
+    "warm_cache": {
+      "lookups": 48,
+      "provider_calls": 0,
+      "mean_ms": 0.003152854,
+      "median_round_median_ms": 4.2e-05,
+      "median_round_p95_ms": 0.013167
+    }
+  },
+  "mean_latency_reduction_percent": 99.99991723812013,
+  "environment": {
+    "python": "3.12.4",
+    "platform": "macOS-15.7.3-arm64-arm-64bit",
+    "processor": "arm",
+    "logical_cpus": 10,
+    "packages": {
+      "torch": "2.7.1",
+      "transformers": "4.53.3"
+    }
+  },
+  "model_sha256": "bd9b712dd5ba6c70b8faa1828014fca3408d7a41b94f94f18445990699eff2f9",
+  "source_sha256": {
+    "market_data.h": "961b17d6c4e6219ced030da5e40b632c435146f9c4e58cc4994a7b0fc47af7de",
+    "sentiment.py": "675bf5158af3332714c730ecdfc532df1b03646d046c8a75e9fd539201e7fb2c",
+    "benchmarks/news_cache_benchmark.cpp": "70a516fa5e02bee81aa34af648eb7791aff0755d4d0e198361010f056a2145f4",
+    "benchmarks/news_cache_benchmark.py": "b60817b8de3f7e0d4db4b3dbd92bd033537a294ff1e1474b843a40bce5cdfcd1"
+  }
+}

@@ -1,5 +1,7 @@
 # Order processing benchmark
 
+For news-sentiment lookup latency, see the separate [cache benchmark](news_cache.md).
+
 These measurements cover the shared-queue implementation before per-account FIFO scheduling was added.
 
 Measured on 2026-10-24 using an Apple M4, macOS 15.7.3, AppleClang 15, a Release build, and MySQL 9.3.0 running locally. The test server used its default InnoDB settings and separate localhost ports. No external APIs or sentiment inference ran during measurement.

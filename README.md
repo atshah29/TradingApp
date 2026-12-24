@@ -46,6 +46,7 @@ Shutdown stops accepting orders, drains the ready queue and all account queues, 
 | --- | --- |
 | [main.cpp](main.cpp) | CLI, order status display, and background market data |
 | [order_processor.h](order_processor.h), [order_processor.cpp](order_processor.cpp) | Queue, worker lifecycle, status, and timing |
+| [market_data.h](market_data.h) | Background updates and shared news-sentiment cache |
 | [database.h](database.h), [database.cpp](database.cpp) | Connections, transactional trading, portfolios, and Python subprocesses |
 | [sql/schema.sql](sql/schema.sql) | InnoDB tables and decimal money columns |
 | [sentiment.py](sentiment.py), [update_stocks.py](update_stocks.py) | Sentiment inference and stock-price updates |
@@ -171,6 +172,14 @@ With `MYSQLX_TEST_URL` set to a test server:
 Each command compares one worker with four workers. Arguments are measured order count and account count. The benchmark warms each account, submits a burst of buys, waits for completion, and verifies every result, balance, holding, and trade count. CSV output includes throughput, median/p95 submission-to-completion latency, and median/p95 execution time. Connection setup, warmup, and final verification are excluded from timing.
 
 See [benchmark results and methodology](benchmarks/README.md) for local simulator performance.
+
+To measure news-sentiment cache lookup latency with four concurrent readers:
+
+```sh
+python benchmarks/news_cache_benchmark.py
+```
+
+The default benchmark uses fixed headlines with real FinBERT inference. A live-NewsAPI mode is also available. See [cache benchmark methodology](benchmarks/news_cache.md) for setup, measurements, and workload details.
 
 ## Sentiment model training
 

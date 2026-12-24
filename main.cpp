@@ -1,14 +1,11 @@
 #include "database.h"
+#include "market_data.h"
 #include "order_processor.h"
 
 #include <chrono>
-#include <condition_variable>
 #include <iostream>
 #include <limits>
-#include <mutex>
 #include <sstream>
-#include <thread>
-#include <unordered_map>
 
 namespace {
 class EndOfInput {};
@@ -25,68 +22,6 @@ T read(const char* prompt) {
     if (!input.eof()) throw std::invalid_argument("Unexpected text after input.");
     return value;
 }
-
-class MarketData {
-public:
-    MarketData(std::vector<std::string> symbols, bool enabled) {
-        if (!enabled) return;
-        worker_ = std::thread([this, symbols = std::move(symbols)] {
-            try { Database::updateStockPrices(); }
-            catch (const std::exception& error) { setError(error.what()); }
-            while (true) {
-                for (const auto& symbol : symbols) {
-                    {
-                        std::lock_guard<std::mutex> lock(mutex_);
-                        if (stopping_) return;
-                    }
-                    try {
-                        auto value = Database::getSentiment(symbol, false);
-                        std::lock_guard<std::mutex> lock(mutex_);
-                        cache_[symbol] = std::move(value);
-                    } catch (const std::exception& error) { setError(error.what()); }
-                }
-                std::unique_lock<std::mutex> lock(mutex_);
-                if (wake_.wait_for(lock, std::chrono::minutes(2), [this] { return stopping_; })) return;
-            }
-        });
-    }
-    ~MarketData() {
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            stopping_ = true;
-        }
-        wake_.notify_all();
-        if (worker_.joinable()) worker_.join();
-    }
-    std::string sentiment(const std::string& symbol, bool twitter) {
-        if (!twitter) {
-            std::lock_guard<std::mutex> lock(mutex_);
-            auto found = cache_.find(symbol);
-            if (found != cache_.end()) return "Cached: " + found->second;
-        }
-        auto value = Database::getSentiment(symbol, twitter);
-        if (!twitter) {
-            std::lock_guard<std::mutex> lock(mutex_);
-            cache_[symbol] = value;
-        }
-        return value;
-    }
-    std::string lastError() {
-        std::lock_guard<std::mutex> lock(mutex_);
-        return error_;
-    }
-private:
-    void setError(std::string error) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        error_ = std::move(error);
-    }
-    std::mutex mutex_;
-    std::condition_variable wake_;
-    std::unordered_map<std::string, std::string> cache_;
-    std::string error_;
-    bool stopping_ = false;
-    std::thread worker_;
-};
 
 void showOrders(const OrderProcessor& orders, int userID) {
     const auto results = orders.ordersFor(userID);
